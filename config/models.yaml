@@ -1,0 +1,93 @@
+# Central place to swap model checkpoints without touching code.
+#
+# Tuned for a 6 GB laptop GPU (e.g. RTX 4050 Laptop). Models load one at a
+# time and are explicitly unloaded between pipeline stages (see router.py) -
+# with only ~6 GB total, and often less once Windows/other apps claim some
+# of it, two models can NEVER be resident at once. Close GPU-heavy apps
+# (browser hardware acceleration, games, other Python processes) before running.
+
+language:
+  # API default. Pass language=auto or language=detect to let the multilingual
+  # engines detect language instead of forcing Persian.
+  default: "fa"
+
+runtime:
+  temp_dir: ".tmp"
+  hf_home: ".cache/huggingface"
+
+stt:
+  # Default STT text model for Persian requests. In long description/captioning
+  # paths faster-whisper may still provide VAD/timing, but the spoken text is
+  # refined with this Persian checkpoint unless an engine is explicitly forced.
+  default_engine: "qwen3-asr-persian"
+  persian:
+    engine: "transformers-whisper"
+    checkpoint: "vhdm/whisper-large-fa-v1"
+    device: "cuda:0"
+    dtype: "float16"
+    chunk_length_s: 30
+    batch_size: 8
+  qwen_persian:
+    engine: "qwen3-asr"
+    checkpoint: "Neurai/Qwen3-ASR-1.7B-Persian"
+    device: "cuda:0"
+    dtype: "bfloat16"
+    max_new_tokens: 2048
+  primary:
+    checkpoint: "Qwen/Qwen3-ASR-1.7B"   # ~3.4-4GB VRAM in bf16. Bumped up from 0.6B:
+    dtype: "bfloat16"                    # the 0.6B model's coverage of lower-resource
+    device: "cuda:0"                     # languages (e.g. Persian) is noticeably weaker
+    max_new_tokens: 2048                 # than English even though both are "supported".
+  fallback:
+    engine: "faster-whisper"
+    checkpoint: "large-v3"
+    device: "cpu"                # avoids CTranslate2's separate cuBLAS/cuDNN DLL
+    compute_type: "int8"         # requirement on Windows - see README if you want GPU instead
+    download_root: ".cache/faster-whisper"
+
+vision:
+  provider: "openai-compatible"
+  base_url: "http://94.232.174.40:11456/v1"
+  model: "/home/Qwen3.5-35B-A3B-AWQ"
+  api_key: "not-needed"
+  timeout_seconds: 240
+  temperature: 0.0
+  max_frames: 12
+  max_pixels: 786432
+
+  # Local fallback settings if provider is changed back to "local-qwen3-vl".
+  checkpoint: "Qwen/Qwen3-VL-2B-Instruct"
+  dtype: "auto"
+  device: "auto"
+  quantization: "4bit"
+  local_max_frames: 16
+  local_max_pixels: 100352
+
+fusion:
+  # Only generates the spoken-content summary now - the visual description
+  # is reused as-is from the earlier describe_video() call, not regenerated.
+  max_new_tokens: 350
+  transcript_prompt_max_chars: 6000
+
+description:
+  # Keep /description readable and suitable as context for a later QA LLM.
+  # The full transcript remains available in raw_transcript.
+  include_transcript_in_text: false
+  include_visual_notes_in_text: false
+  transcript_max_chars: 5000
+  context_prompt_transcript_max_chars: 9000
+  context_prompt_visual_max_chars: 2500
+  max_new_tokens: 900
+
+media:
+  audio_sample_rate: 16000
+  silence_rms_threshold: 0.001   # below this, treat an "audio track" as effectively silent
+
+captioning:
+  # faster-whisper keeps reliable timestamps; the Persian fine-tuned model
+  # re-transcribes each timed segment for stronger Persian caption text.
+  text_engine: "persian-whisper"  # persian-whisper | whisper
+
+# If you upgrade hardware later (e.g. eGPU, cloud burst, or a future laptop),
+# revert to Qwen3-ASR-1.7B / Qwen3-VL-8B-Instruct / quantization: none for
+# meaningfully better accuracy - see the 16GB config in git history / README.

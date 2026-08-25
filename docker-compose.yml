@@ -1,0 +1,24 @@
+services:
+  av-understand:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+      - ./data:/data   # drop files here to process them from inside the container
+    environment:
+      # Switch to config/models.server.yaml once this runs on the bigger-VRAM
+      # server - see README's Deployment roadmap section.
+      - AV_CONFIG_PATH=config/models.yaml
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  hf_cache:

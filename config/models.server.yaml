@@ -1,0 +1,55 @@
+# Config profile for a server-class GPU (24GB+, e.g. a single L4/A10/3090/4090).
+# Select this instead of the default laptop profile by setting:
+#   Linux/macOS: export AV_CONFIG_PATH=config/models.server.yaml
+#   Windows:     $env:AV_CONFIG_PATH = "config/models.server.yaml"
+# or by passing config_path="config/models.server.yaml" to Router() directly.
+#
+# Differences from the laptop profile (config/models.yaml):
+#   - No quantization on the VLM (better accuracy, especially for detail-heavy
+#     video descriptions)
+#   - Larger VLM (8B instead of 2B) - meaningfully better visual understanding
+#   - More sampled frames and higher resolution budget per frame
+#   - Whisper fallback on GPU at full float16 (large-v3 instead of medium)
+#
+# Persian STT defaults to a Persian fine-tuned Whisper model. Qwen3-ASR stays
+# available for language detection and future non-Persian language support.
+
+language:
+  default: "fa"
+
+stt:
+  persian:
+    engine: "transformers-whisper"
+    checkpoint: "vhdm/whisper-large-fa-v1"
+    device: "cuda:0"
+    dtype: "float16"
+    chunk_length_s: 30
+    batch_size: 16
+  primary:
+    checkpoint: "Qwen/Qwen3-ASR-1.7B"
+    dtype: "bfloat16"
+    device: "cuda:0"
+    max_new_tokens: 512
+  fallback:
+    engine: "faster-whisper"
+    checkpoint: "large-v3"
+    device: "cuda"
+    compute_type: "float16"
+
+vision:
+  checkpoint: "Qwen/Qwen3-VL-8B-Instruct"
+  dtype: "auto"
+  device: "auto"
+  quantization: "none"
+  max_frames: 32
+  max_pixels: 131072
+
+fusion:
+  max_new_tokens: 400
+
+media:
+  audio_sample_rate: 16000
+  silence_rms_threshold: 0.001
+
+captioning:
+  text_engine: "persian-whisper"

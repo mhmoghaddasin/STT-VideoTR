@@ -1,0 +1,40 @@
+# Python bytecode / caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local IDE / OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Secrets / local environment
+.env
+.env.*
+!.env.example
+
+# Runtime outputs and local model caches
+.tmp/
+.cache/
+*.log
+uvicorn*.log
+
+# Local smoke-test media and generated responses are large/noisy.
+test_files/*
+!test_files/.gitkeep
+
+# Generated caption/media artifacts
+*.srt
+*_captioned*.mp4
+response*.json
