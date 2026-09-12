@@ -621,7 +621,11 @@ class Router:
         return info
 
     def iter_caption_events(
-        self, file_path: str | Path, language: str | None = None, info=None
+        self,
+        file_path: str | Path,
+        language: str | None = None,
+        info=None,
+        text_engine: str | None = None,
     ) -> Iterator[CaptionStreamEvent]:
         """Yield timestamped caption events for an audio or video file.
 
@@ -631,11 +635,18 @@ class Router:
         language = normalize_language(language)
         with self._gpu_lock:
             yield from self._iter_caption_events_impl(
-                file_path, language=language, info=info
+                file_path,
+                language=language,
+                info=info,
+                requested_text_engine=text_engine,
             )
 
     def _iter_caption_events_impl(
-        self, file_path: str | Path, language: str | None = None, info=None
+        self,
+        file_path: str | Path,
+        language: str | None = None,
+        info=None,
+        requested_text_engine: str | None = None,
     ) -> Iterator[CaptionStreamEvent]:
         info = info or self.caption_source_info(file_path)
         audio_path = None
@@ -664,7 +675,9 @@ class Router:
             compute_type=wcfg["compute_type"],
             download_root=wcfg.get("download_root"),
         )
-        text_engine = self._caption_text_engine(language)
+        text_engine = self._caption_text_engine(
+            language, requested_engine=requested_text_engine
+        )
 
         segment_count = 0
         try:

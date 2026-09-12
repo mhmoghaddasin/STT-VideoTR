@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AV Understand Captioning</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f4;
+      --panel: #ffffff;
+      --ink: #18201b;
+      --muted: #667064;
+      --line: #d9ded6;
+      --accent: #1f7a5a;
+      --accent-strong: #145c43;
+      --danger: #b42318;
+      --control: #eef3ee;
+      --shadow: 0 14px 40px rgba(24, 32, 27, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    main {
+      width: min(960px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 36px 0;
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      line-height: 1.1;
+      font-weight: 720;
+      letter-spacing: 0;
+    }
+
+    .health {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    .health-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #a7b0a4;
+    }
+
+    .health-dot.ok {
+      background: var(--accent);
+    }
+
+    .workspace {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 24px;
+    }
+
+    form {
+      display: grid;
+      gap: 18px;
+    }
+
+    .file-zone {
+      display: grid;
+      place-items: center;
+      min-height: 220px;
+      border: 1px dashed #aab4a7;
+      border-radius: 8px;
+      background: #fbfcfa;
+      padding: 24px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .file-zone:focus-within,
+    .file-zone:hover {
+      border-color: var(--accent);
+      background: #f5faf6;
+    }
+
+    .file-zone input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .file-state {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+
+    .file-icon {
+      width: 44px;
+      height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: var(--control);
+      color: var(--accent-strong);
+    }
+
+    .file-name {
+      font-weight: 680;
+      max-width: min(620px, 100%);
+      overflow-wrap: anywhere;
+    }
+
+    .file-meta {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) minmax(150px, 220px) auto;
+      gap: 14px;
+      align-items: end;
+    }
+
+    label {
+      display: grid;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 640;
+    }
+
+    select,
+    input[type="text"] {
+      width: 100%;
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      padding: 0 12px;
+    }
+
+    select:focus,
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      outline: 3px solid rgba(31, 122, 90, 0.16);
+    }
+
+    button {
+      min-height: 44px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: white;
+      font: inherit;
+      font-weight: 720;
+      padding: 0 18px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--accent-strong);
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: 0.68;
+    }
+
+    .result {
+      display: none;
+      border-top: 1px solid var(--line);
+      margin-top: 20px;
+      padding-top: 18px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .result.visible {
+      display: flex;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 14px;
+      min-height: 20px;
+    }
+
+    .status.error {
+      color: var(--danger);
+    }
+
+    .download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      color: var(--accent-strong);
+      background: #fff;
+      text-decoration: none;
+      font-weight: 720;
+      padding: 0 14px;
+      white-space: nowrap;
+    }
+
+    .download:hover {
+      border-color: var(--accent);
+    }
+
+    @media (max-width: 720px) {
+      main {
+        width: min(100% - 20px, 960px);
+        padding: 20px 0;
+      }
+
+      header,
+      .result {
+        align-items: start;
+        flex-direction: column;
+      }
+
+      h1 {
+        font-size: 24px;
+      }
+
+      .workspace {
+        padding: 16px;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+      }
+
+      button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>AV Understand Captioning</h1>
+      <div class="health" aria-live="polite">
+        <span class="health-dot" id="healthDot"></span>
+        <span id="healthText">Checking service</span>
+      </div>
+    </header>
+
+    <section class="workspace">
+      <form id="captionForm">
+        <label class="file-zone" for="fileInput">
+          <input id="fileInput" name="file" type="file" accept="audio/*,video/*" required>
+          <span class="file-state">
+            <span class="file-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7l-5-5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M14 2v5h5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M9 15h6M9 18h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="file-name" id="fileName">Select an audio or video file</span>
+            <span class="file-meta" id="fileMeta">No file selected</span>
+          </span>
+        </label>
+
+        <div class="controls">
+          <label>
+            Transcription model
+            <select name="model" id="modelSelect">
+              <option value="qwen3-asr-persian" selected>qwen3-asr-persian</option>
+              <option value="persian-whisper">persian-whisper</option>
+            </select>
+          </label>
+
+          <label>
+            Language
+            <select name="language">
+              <option value="fa" selected>fa</option>
+              <option value="auto">auto</option>
+              <option value="en">en</option>
+            </select>
+          </label>
+
+          <button type="submit" id="submitButton">Generate outputs</button>
+        </div>
+      </form>
+
+      <div class="result" id="result">
+        <div>
+          <div class="status" id="status">Ready</div>
+          <div class="file-meta" id="resultMeta">captioned_media.mp4, segments.json, captions.srt</div>
+        </div>
+        <a class="download" id="downloadLink" href="#" download="captioning_result.zip">Download ZIP</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("captionForm");
+    const fileInput = document.getElementById("fileInput");
+    const fileName = document.getElementById("fileName");
+    const fileMeta = document.getElementById("fileMeta");
+    const submitButton = document.getElementById("submitButton");
+    const statusEl = document.getElementById("status");
+    const result = document.getElementById("result");
+    const downloadLink = document.getElementById("downloadLink");
+    const healthDot = document.getElementById("healthDot");
+    const healthText = document.getElementById("healthText");
+
+    function formatSize(bytes) {
+      if (!bytes) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return `${(bytes / Math.pow(1024, index)).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+    }
+
+    function filenameFromDisposition(header) {
+      const match = /filename="?([^"]+)"?/i.exec(header || "");
+      return match ? match[1] : "captioning_result.zip";
+    }
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files[0];
+      if (!file) {
+        fileName.textContent = "Select an audio or video file";
+        fileMeta.textContent = "No file selected";
+        return;
+      }
+      fileName.textContent = file.name;
+      fileMeta.textContent = `${formatSize(file.size)} ${file.type || "media file"}`;
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      data.set("output", "zip");
+
+      result.classList.add("visible");
+      statusEl.className = "status";
+      statusEl.textContent = "Processing";
+      submitButton.disabled = true;
+      downloadLink.removeAttribute("href");
+
+      try {
+        const response = await fetch("/captioning", {
+          method: "POST",
+          body: data
+        });
+
+        if (!response.ok) {
+          const message = await response.text();
+          throw new Error(message || `HTTP ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const filename = filenameFromDisposition(response.headers.get("Content-Disposition"));
+
+        downloadLink.href = objectUrl;
+        downloadLink.download = filename;
+        statusEl.textContent = "Ready";
+      } catch (error) {
+        statusEl.className = "status error";
+        statusEl.textContent = error.message;
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    fetch("/health")
+      .then((response) => {
+        if (!response.ok) throw new Error("offline");
+        healthDot.classList.add("ok");
+        healthText.textContent = "Service online";
+      })
+      .catch(() => {
+        healthDot.classList.remove("ok");
+        healthText.textContent = "Service unavailable";
+      });
+  </script>
+</body>
+</html>

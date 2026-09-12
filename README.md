@@ -5,8 +5,8 @@ video files. The API has two main endpoints:
 
 - `POST /description` accepts an audio or video file and returns a
   natural-language description of its content.
-- `POST /captioning` accepts an audio or video file with speech and streams
-  timestamped caption segments as Server-Sent Events.
+- `POST /captioning` accepts an audio or video file with speech and returns a
+  ZIP containing captioned media, segment JSON, and SRT subtitles.
 
 The service is configured for Persian by default, but callers can pass
 `language=auto` for language detection or provide another supported language
@@ -16,8 +16,8 @@ code where the selected speech model supports it.
 
 | Input file | `/description` | `/captioning` |
 | --- | --- | --- |
-| Audio with speech | Transcribes the speech and summarizes what the audio is about. | Streams timed caption segments from the speech. |
-| Video with speech | Combines speech transcription with visual frame understanding into one description. | Streams timed caption segments from the video's audio. |
+| Audio with speech | Transcribes the speech and summarizes what the audio is about. | Creates a captioned MP4 from the audio plus JSON and SRT files. |
+| Video with speech | Combines speech transcription with visual frame understanding into one description. | Creates a captioned MP4 video plus JSON and SRT files. |
 | Silent video | Describes the visible content only. | Not supported because captions require usable audio. |
 
 There is also a legacy `POST /process` endpoint that accepts a `mode` field
@@ -37,6 +37,17 @@ Health check:
 ```bash
 curl http://localhost:8000/health
 ```
+
+Browser UI:
+
+```text
+http://localhost:8000/
+```
+
+The UI accepts an audio or video upload, lets the user choose
+`qwen3-asr-persian` or `persian-whisper` for caption text, and downloads the
+captioning ZIP when processing completes. The default UI model is
+`qwen3-asr-persian`.
 
 ### Description Endpoint
 
@@ -77,17 +88,67 @@ video, it only describes the visible frames.
 
 ### Captioning Endpoint
 
-`/captioning` receives a multipart upload and returns a Server-Sent Events
-stream. It does not create a background job and does not return a finished video
-file from the API.
+`/captioning` receives a multipart upload and returns a ZIP by default.
 
 ```bash
-curl -N -X POST http://localhost:8000/captioning \
+curl -X POST http://localhost:8000/captioning \
   -F "file=@sample.mp4" \
-  -F "language=fa"
+  -F "language=fa" \
+  -F "model=qwen3-asr-persian" \
+  -o captioning_result.zip
 ```
 
-Event sequence:
+Supported `model` values:
+
+| Model value | Caption text model |
+| --- | --- |
+| `qwen3-asr-persian` | `Neurai/Qwen3-ASR-1.7B-Persian` |
+| `persian-whisper` | `vhdm/whisper-large-fa-v1` |
+
+The ZIP contains:
+
+```text
+captioned_media.mp4
+segments.json
+captions.srt
+```
+
+For video uploads, `captioned_media.mp4` is the uploaded video with burned-in
+subtitles. For audio uploads, the service creates an MP4 with the original
+audio and a static background so the captions can be viewed visually.
+
+`segments.json` contains metadata and one object per caption segment:
+
+```json
+{
+  "source_filename": "sample.mp4",
+  "input_type": "video",
+  "language": "fa",
+  "model": "qwen3-asr-persian",
+  "segment_count": 1,
+  "segments": [
+    {
+      "index": 1,
+      "start": 0.0,
+      "end": 2.4,
+      "text": "...",
+      "detected_language": "fa",
+      "engine": "qwen3-asr:Neurai/Qwen3-ASR-1.7B-Persian"
+    }
+  ]
+}
+```
+
+The old streaming response is still available with `output=stream`:
+
+```bash
+curl -N -X POST "http://localhost:8000/captioning?output=stream" \
+  -F "file=@sample.mp4" \
+  -F "language=fa" \
+  -F "model=persian-whisper"
+```
+
+Stream event sequence:
 
 ```text
 event: started
@@ -101,8 +162,8 @@ data: {"event":"completed","file_path":"...","had_video":true,"had_audio":true,"
 ```
 
 A client video player can render each `segment.text` during the matching
-`start` to `end` interval. If the uploaded file has no usable audio track, the
-endpoint returns HTTP 400 before streaming.
+`start` to `end` interval when using stream mode. If the uploaded file has no
+usable audio track, the endpoint returns HTTP 400.
 
 ## Routing Behavior
 
@@ -119,7 +180,7 @@ Routing is then handled by `src/pipeline/router.py`:
 | Audio + `describe` | Speech-to-text, then spoken-content description. |
 | Video with audio + `describe` | Speech-to-text, visual description, then fused description. |
 | Video without usable audio + `describe` | Visual description only. |
-| Audio/video with audio + `captioning` | Timestamped speech segment stream. |
+| Audio/video with audio + `captioning` | Timestamped speech segments, JSON/SRT files, and captioned MP4 output. |
 | `process` with `mode=auto` | Transcribes files with real audio; describes silent video. |
 
 GPU access is serialized inside the router so concurrent API requests do not
@@ -216,8 +277,8 @@ python -m src.cli caption path/to/video.mp4 --language fa
 
 The CLI caption command writes an `.srt` file and a new
 `*_captioned.mp4` video next to the source file unless an explicit output path
-is provided. This CLI behavior is separate from the `/captioning` API endpoint,
-which streams caption segments instead of returning a rendered video.
+is provided. The API packages the rendered media, `segments.json`, and
+`captions.srt` into one ZIP response.
 
 Add `--json` to `transcribe` or `describe` for machine-readable output.
 

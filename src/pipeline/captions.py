@@ -3,18 +3,121 @@ faster-whisper, optionally re-transcribe each segment's text with Qwen3-ASR
 for better accuracy, write an SRT file, burn it into the video with ffmpeg."""
 from __future__ import annotations
 
+import json
 import os
 import platform
 import subprocess
+import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from src.media.extract import extract_audio, extract_audio_slice, burn_subtitles
+from src.media.extract import (
+    burn_subtitles,
+    extract_audio,
+    extract_audio_slice,
+    render_audio_caption_video,
+)
 from src.media.probe import probe
 from src.stt.qwen3_asr import Qwen3ASREngine
 from src.stt.transformers_whisper import TransformersWhisperEngine
 from src.stt.whisper_fallback import WhisperFallbackEngine
 from src.subtitles.srt import write_srt
+
+
+@dataclass
+class CaptionPackage:
+    archive_path: Path
+    captioned_media_path: Path
+    segments_json_path: Path
+    srt_path: Path
+    segment_count: int
+
+
+def write_segments_json(
+    segments: list[dict],
+    path: str | Path,
+    *,
+    source_filename: str | None,
+    had_video: bool,
+    had_audio: bool,
+    duration_seconds: float,
+    language: str | None,
+    model: str,
+) -> Path:
+    path = Path(path)
+    payload = {
+        "source_filename": source_filename,
+        "input_type": "video" if had_video else "audio",
+        "had_video": had_video,
+        "had_audio": had_audio,
+        "duration_seconds": duration_seconds,
+        "language": language,
+        "model": model,
+        "segment_count": len(segments),
+        "segments": segments,
+    }
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return path
+
+
+def build_caption_package(
+    source_path: str | Path,
+    *,
+    info,
+    segments: list[dict],
+    output_dir: str | Path,
+    source_filename: str | None,
+    language: str | None,
+    model: str,
+) -> CaptionPackage:
+    """Create captioned media, segment JSON, SRT, and a ZIP response package."""
+    if not segments:
+        raise ValueError(f"{source_filename or source_path}: no speech segments detected.")
+
+    source_path = Path(source_path)
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    srt_path = output_dir / "captions.srt"
+    segments_json_path = output_dir / "segments.json"
+    captioned_media_path = output_dir / "captioned_media.mp4"
+    archive_path = output_dir / "captioning_result.zip"
+
+    write_srt(segments, srt_path)
+    write_segments_json(
+        segments,
+        segments_json_path,
+        source_filename=source_filename,
+        had_video=info.has_video,
+        had_audio=info.has_audio,
+        duration_seconds=info.duration_seconds,
+        language=language,
+        model=model,
+    )
+
+    if info.has_video:
+        burn_subtitles(source_path, srt_path, captioned_media_path)
+    else:
+        render_audio_caption_video(source_path, srt_path, captioned_media_path)
+
+    with zipfile.ZipFile(
+        archive_path, mode="w", compression=zipfile.ZIP_DEFLATED
+    ) as archive:
+        archive.write(captioned_media_path, "captioned_media.mp4")
+        archive.write(segments_json_path, "segments.json")
+        archive.write(srt_path, "captions.srt")
+
+    return CaptionPackage(
+        archive_path=archive_path,
+        captioned_media_path=captioned_media_path,
+        segments_json_path=segments_json_path,
+        srt_path=srt_path,
+        segment_count=len(segments),
+    )
 
 
 def generate_captioned_video(

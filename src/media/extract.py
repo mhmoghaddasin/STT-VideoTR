@@ -12,6 +12,12 @@ class ExtractError(RuntimeError):
     pass
 
 
+def _escape_subtitle_filter_path(path: Path) -> str:
+    # ffmpeg's subtitles filter treats ':' as syntax, so Windows drive letters
+    # need escaping before the path is passed into the filter expression.
+    return str(path).replace("\\", "/").replace(":", "\\:")
+
+
 def extract_audio(src: str | Path, sample_rate: int = 16000,
                    out_path: str | Path | None = None) -> Path:
     """Extract mono PCM WAV audio at the given sample rate. Whisper/Qwen3-ASR
@@ -110,11 +116,7 @@ def burn_subtitles(video_path: str | Path, srt_path: str | Path,
     unchanged to keep this as fast as possible."""
     video_path, srt_path, output_path = Path(video_path), Path(srt_path), Path(output_path)
 
-    # ffmpeg's subtitles filter has its own mini path-parsing syntax where ':'
-    # is a separator - Windows drive letters ("C:") break this unless escaped.
-    # Converting backslashes to forward slashes and escaping the colon is the
-    # standard workaround.
-    escaped_srt = str(srt_path).replace("\\", "/").replace(":", "\\:")
+    escaped_srt = _escape_subtitle_filter_path(srt_path)
 
     cmd = [
         ffmpeg_binary(), "-y", "-i", str(video_path),
@@ -125,6 +127,49 @@ def burn_subtitles(video_path: str | Path, srt_path: str | Path,
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         raise ExtractError(f"Failed to burn subtitles into {video_path}: {result.stderr}")
+    return output_path
+
+
+def render_audio_caption_video(
+    audio_path: str | Path,
+    srt_path: str | Path,
+    output_path: str | Path,
+    size: str = "1280x720",
+) -> Path:
+    """Render an audio file as an MP4 with a static background and subtitles."""
+    audio_path, srt_path, output_path = (
+        Path(audio_path), Path(srt_path), Path(output_path)
+    )
+    escaped_srt = _escape_subtitle_filter_path(srt_path)
+    subtitle_filter = (
+        f"subtitles='{escaped_srt}':force_style="
+        "'Fontsize=30,PrimaryColour=&H00FFFFFF,"
+        "OutlineColour=&H00000000,Outline=2,Alignment=2,MarginV=72'"
+    )
+
+    cmd = [
+        ffmpeg_binary(), "-y",
+        "-f", "lavfi", "-i", f"color=c=0x111827:s={size}:r=30",
+        "-i", str(audio_path),
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-vf", subtitle_filter,
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "23",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-shortest",
+        "-movflags", "+faststart",
+        str(output_path),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise ExtractError(
+            f"Failed to render captioned audio video from {audio_path}: "
+            f"{result.stderr}"
+        )
     return output_path
 
 

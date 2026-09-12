@@ -28,6 +28,7 @@ Thumbs.db
 .tmp/
 .cache/
 *.log
+*.txt
 uvicorn*.log
 
 # Local smoke-test media and generated responses are large/noisy.

@@ -30,8 +30,24 @@ class FakeMediaInfo:
 
 
 class FakeSTT:
+    @property
+    def qwen_persian(self):
+        return FakeQwenPersian()
+
     def transcribe(self, audio_path, language=None, force_engine=None):
         return TranscriptionResult(text="hello world", language="en", engine="fake-stt")
+
+    def unload(self):
+        pass
+
+
+class FakeQwenPersian:
+    def transcribe(self, audio_path, language=None):
+        return TranscriptionResult(
+            text="متن کوئن",
+            language="fa",
+            engine="qwen3-asr:Neurai/Qwen3-ASR-1.7B-Persian",
+        )
 
     def unload(self):
         pass
@@ -208,7 +224,11 @@ def test_caption_events_stream_timestamped_segments(router):
             lambda audio_path, start, end: Path("/tmp/fake_slice.wav"),
         ),
     ):
-        events = list(router.iter_caption_events("x.mp3", language="fa"))
+        events = list(
+            router.iter_caption_events(
+                "x.mp3", language="fa", text_engine="persian-whisper"
+            )
+        )
 
     assert [event.event for event in events] == ["started", "segment", "completed"]
     assert events[1].segment.text == "متن اصلاح شده"
@@ -217,12 +237,35 @@ def test_caption_events_stream_timestamped_segments(router):
     assert events[1].segment.end == 1.5
 
 
-def test_caption_events_auto_language_skips_persian_refinement(router):
+def test_caption_events_can_select_qwen_persian_model(router):
+    with (
+        patch("src.pipeline.router.probe", _fake_probe(False, True, False)),
+        patch("src.pipeline.router.WhisperFallbackEngine", FakeWhisper),
+        patch(
+            "src.pipeline.router.extract_audio_slice",
+            lambda audio_path, start, end: Path("/tmp/fake_slice.wav"),
+        ),
+    ):
+        events = list(
+            router.iter_caption_events(
+                "x.mp3", language="fa", text_engine="qwen3-asr-persian"
+            )
+        )
+
+    assert events[1].segment.text == "متن کوئن"
+    assert events[1].segment.engine == "qwen3-asr:Neurai/Qwen3-ASR-1.7B-Persian"
+
+
+def test_caption_events_auto_language_skips_persian_whisper_refinement(router):
     with (
         patch("src.pipeline.router.probe", _fake_probe(False, True, False)),
         patch("src.pipeline.router.WhisperFallbackEngine", FakeWhisper),
     ):
-        events = list(router.iter_caption_events("x.mp3", language="auto"))
+        events = list(
+            router.iter_caption_events(
+                "x.mp3", language="auto", text_engine="persian-whisper"
+            )
+        )
 
     assert events[1].segment.text == "سلام دنیا"
     assert events[1].segment.engine == "faster-whisper"

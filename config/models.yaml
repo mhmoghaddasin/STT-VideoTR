@@ -86,7 +86,8 @@ media:
 captioning:
   # faster-whisper keeps reliable timestamps; the Persian fine-tuned model
   # re-transcribes each timed segment for stronger Persian caption text.
-  text_engine: "persian-whisper"  # persian-whisper | whisper
+  # text_engine: "persian-whisper"  # persian-whisper | whisper
+  text_engine: "qwen3-asr-persian"
 
 # If you upgrade hardware later (e.g. eGPU, cloud burst, or a future laptop),
 # revert to Qwen3-ASR-1.7B / Qwen3-VL-8B-Instruct / quantization: none for
